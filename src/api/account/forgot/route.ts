@@ -25,6 +25,7 @@ export async function POST(req: Request) {
       "Choose a new password",
       emailPage("Choose a new password", `<p>Someone asked to reset the password for your account. The link works for one hour.</p>${emailButton(url, "Choose a new password")}<p style="color:#66736b;font-size:13px">Wasn't you? Ignore this email and your password stays the same.</p>`),
       `Choose a new password (link works for one hour):\n${url}\n\nWasn't you? Ignore this email.`,
+      { secret: true },
     ).catch((e) => console.error("Password reset email failed:", e instanceof Error ? e.message : e));
   }
   return Response.json({ ok: true });

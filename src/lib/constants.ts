@@ -1,4 +1,7 @@
 export const STORE_NAME = "Soot & Saaz";
+/** The business WhatsApp (the shop has its own copy in frontend/lib/constants.ts). */
+export const WHATSAPP_URL = "https://wa.me/919928098131";
+export const WHATSAPP_DISPLAY = "+91 99280 98131";
 export const INSTAGRAM_URL = "https://www.instagram.com/sootandsaaz/";
 export const INSTAGRAM_HANDLE = "@sootandsaaz";
 
