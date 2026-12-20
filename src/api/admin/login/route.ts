@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { cookies } from "@/lib/cookies";
 import { ADMIN_COOKIE, ADMIN_SESSION_SECONDS, createAdminToken } from "@/lib/auth";
+import { checkAdminPassword } from "@/lib/admin-password";
 import { clearAttempts, clientIp, tooManyAttempts } from "@/lib/rate-limit";
 
 
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
   }
   // Evaluate both, so the response time doesn't reveal which one was wrong.
   const okEmail = same(email, ADMIN_EMAIL.trim().toLowerCase());
-  const okPassword = same(password, ADMIN_PASSWORD);
+  const okPassword = await checkAdminPassword(password);
   if (!(okEmail && okPassword)) {
     await new Promise((r) => setTimeout(r, 600));
     return Response.json({ error: "Wrong email or password" }, { status: 401 });

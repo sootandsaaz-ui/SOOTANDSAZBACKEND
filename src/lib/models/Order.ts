@@ -54,6 +54,12 @@ const OrderSchema = new Schema(
     customerId: { type: Schema.Types.ObjectId, ref: "Customer", index: true },
     /** Was the customer's confirmation sent? Each is "sent", "failed" or "off" (not set up). */
     confirmation: { email: { type: String }, whatsapp: { type: String }, at: { type: Date } },
+    /** The same for the later messages: packed, shipped, delivered. */
+    updates: {
+      processing: { email: String, whatsapp: String, at: Date },
+      shipped: { email: String, whatsapp: String, at: Date },
+      delivered: { email: String, whatsapp: String, at: Date },
+    },
     note: { type: String, default: "" },
   },
   { timestamps: true },

@@ -1,7 +1,7 @@
 import express from "express";
 import { adapt, type Handler } from "./http";
 import { connectDB } from "./lib/db";
-import { emailReady, whatsappReady } from "./lib/notify";
+import { checkEmail, whatsappReady } from "./lib/notify";
 import { checkRazorpay } from "./lib/razorpay";
 
 // ── Route modules (each exports GET/POST/PUT/PATCH/DELETE handlers) ──
@@ -18,6 +18,7 @@ import * as adminCoupon from "./api/admin/coupons/[id]/route";
 import * as adminCoupons from "./api/admin/coupons/route";
 import * as adminCustomers from "./api/admin/customers/route";
 import * as adminCustomerView from "./api/admin/customers/view/route";
+import * as adminForgot from "./api/admin/forgot/route";
 import * as adminLinkOptions from "./api/admin/link-options/route";
 import * as adminLogin from "./api/admin/login/route";
 import * as adminLogout from "./api/admin/logout/route";
@@ -31,6 +32,7 @@ import * as adminProduct from "./api/admin/products/[id]/route";
 import * as adminProductStock from "./api/admin/products/[id]/stock/route";
 import * as adminProductVisibility from "./api/admin/products/[id]/visibility/route";
 import * as adminProducts from "./api/admin/products/route";
+import * as adminReset from "./api/admin/reset/route";
 import * as adminSales from "./api/admin/sales/route";
 import * as adminSettings from "./api/admin/settings/route";
 import * as adminStats from "./api/admin/stats/route";
@@ -71,6 +73,8 @@ const ROUTES: [string, Record<string, unknown>][] = [
   // Admin (every handler checks the admin session itself)
   ["/api/admin/login", adminLogin],
   ["/api/admin/logout", adminLogout],
+  ["/api/admin/forgot", adminForgot],
+  ["/api/admin/reset", adminReset],
   ["/api/admin/me", adminMe],
   ["/api/admin/stats", adminStats],
   ["/api/admin/products", adminProducts],
@@ -146,7 +150,7 @@ function checkSecrets() {
 
 checkSecrets();
 void checkRazorpay();
-if (!emailReady()) console.warn("⚠ Order emails are off: add SMTP_USER and SMTP_PASS to backend/.env");
+void checkEmail();
 if (!whatsappReady()) console.warn("⚠ WhatsApp order messages are off: add WHATSAPP_TOKEN and WHATSAPP_PHONE_ID to backend/.env");
 const port = Number(process.env.PORT ?? 4000);
 createApp().listen(port, () => {

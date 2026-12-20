@@ -4,7 +4,7 @@ import { formatDate, formatINR } from "./format";
 import { Order, type OrderType } from "./models/Order";
 
 /**
- * Order confirmations: an email to the customer, a copy to the shop, and a WhatsApp message to the customer.
+ * Order messages to the customer (confirmed, packed, shipped, delivered) by email and WhatsApp, plus an alert to the shop for each new order.
  * Each one is simply skipped until its settings are in backend/.env, and a failure never affects the order.
  */
 
@@ -14,20 +14,37 @@ export const shopUrl = () => (env("SHOP_URL") || "http://localhost:3000").replac
 // ── Email ───────────────────────────────────────────────────────────
 export const emailReady = () => !!env("SMTP_USER") && !!env("SMTP_PASS");
 let mailer: Transporter | null = null;
+const fromAddress = () => env("MAIL_FROM") || env("SMTP_USER");
 
-export async function sendEmail(to: string, subject: string, html: string, text: string, replyTo?: string) {
-  if (!emailReady()) throw new Error("Email is not set up (SMTP_USER / SMTP_PASS)");
+function transport() {
   const port = Number(env("SMTP_PORT") || 465);
-  mailer ??= nodemailer.createTransport({
+  return (mailer ??= nodemailer.createTransport({
     host: env("SMTP_HOST") || "smtp.gmail.com",
     port,
     secure: port === 465,
+    // Ports other than 465 start unencrypted and must switch to TLS before the password is sent.
+    requireTLS: port !== 465 && env("SMTP_HOST") !== "127.0.0.1",
     // Gmail shows app passwords in groups of four: the spaces aren't part of it.
     auth: { user: env("SMTP_USER"), pass: env("SMTP_PASS").replace(/\s/g, "") },
     connectionTimeout: 15_000,
     socketTimeout: 20_000,
-  });
-  await mailer.sendMail({ from: { name: STORE_NAME, address: env("MAIL_FROM") || env("SMTP_USER") }, to: { name: "", address: to }, subject, html, text, replyTo });
+  }));
+}
+
+/** Logged when the server starts, so wrong email details are noticed before a customer orders. */
+export async function checkEmail() {
+  if (!emailReady()) return console.warn("⚠ Order emails are off: add SMTP_USER and SMTP_PASS to backend/.env");
+  try {
+    await transport().verify();
+    console.log(`✓ Email connected (sending from ${fromAddress()})`);
+  } catch (e) {
+    console.error(`⚠ Email could not connect: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+export async function sendEmail(to: string, subject: string, html: string, text: string, replyTo?: string) {
+  if (!emailReady()) throw new Error("Email is not set up (SMTP_USER / SMTP_PASS)");
+  await transport().sendMail({ from: { name: STORE_NAME, address: fromAddress() }, to: { name: "", address: to }, subject, html, text, replyTo });
 }
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -44,14 +61,21 @@ export const emailButton = (href: string, label: string) =>
   `<p style="margin:24px 0"><a href="${esc(href)}" style="background:#173d2e;color:#ffffff;text-decoration:none;padding:13px 26px;border-radius:999px;display:inline-block;font-weight:bold">${esc(label)}</a></p>`;
 
 type OrderDoc = OrderType & { _id: unknown; createdAt?: Date };
-const orderUrl = (o: OrderDoc) => `${shopUrl()}/order/${o._id}?k=${o.accessKey}`;
+export const orderUrl = (o: Pick<OrderDoc, "_id" | "accessKey">) => `${shopUrl()}/order/${o._id}?k=${o.accessKey}`;
 const itemName = (i: OrderDoc["items"][number]) => `${i.name}${i.size ? ` (${i.size})` : ""} × ${i.qty}`;
+/** Photos are saved as site paths ("/api/media/…"); messages need the full address. */
+const photoUrl = (image?: string | null) => (!image ? "" : image.startsWith("/") ? shopUrl() + image : image);
 const addressOf = (o: OrderDoc) => `${o.customer.address}, ${o.customer.city}, ${o.customer.state} ${o.customer.pincode}`;
 
 function orderTable(o: OrderDoc) {
   const row = (a: string, b: string, strong = false) =>
     `<tr><td style="padding:8px 0;border-bottom:1px solid #ebe5d6;${strong ? "font-weight:bold" : ""}">${esc(a)}</td><td align="right" style="padding:8px 0;border-bottom:1px solid #ebe5d6;white-space:nowrap;${strong ? "font-weight:bold" : ""}">${esc(b)}</td></tr>`;
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin:18px 0">${o.items.map((i) => row(itemName(i), formatINR(i.price * i.qty))).join("")}${
+  const item = (i: OrderDoc["items"][number]) => {
+    const src = photoUrl(i.image);
+    const photo = src ? `<img src="${esc(src)}" width="72" height="90" alt="" style="display:block;width:72px;height:90px;object-fit:cover;border-radius:6px;background:#ebe5d6">` : "";
+    return `<tr><td style="padding:10px 0;border-bottom:1px solid #ebe5d6"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${photo ? `<td style="padding-right:14px">${photo}</td>` : ""}<td style="font-size:14px">${esc(itemName(i))}</td></tr></table></td><td align="right" style="padding:10px 0;border-bottom:1px solid #ebe5d6;white-space:nowrap">${esc(formatINR(i.price * i.qty))}</td></tr>`;
+  };
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin:18px 0">${o.items.map(item).join("")}${
     o.discount ? row(`Discount${o.couponCode ? ` (${o.couponCode})` : ""}`, `−${formatINR(o.discount)}`) : ""
   }${row("Shipping", o.shipping ? formatINR(o.shipping) : "Free")}${row("Total paid", formatINR(o.total), true)}</table>
 <p><strong>Delivering to</strong><br>${esc(o.customer.name)}<br>${esc(addressOf(o))}<br>${esc(o.customer.phone)}<br>${esc(o.customer.email)}</p>`;
@@ -72,16 +96,29 @@ const orderText = (o: OrderDoc) =>
     o.customer.email,
   ].join("\n");
 
-const emailCustomer = (o: OrderDoc) =>
-  sendEmail(
+/** The steps of an order the customer hears about. */
+export const STAGES = ["paid", "processing", "shipped", "delivered"] as const;
+export type Stage = (typeof STAGES)[number];
+const COPY: Record<Stage, { subject: string; title: string; text: string; note: string }> = {
+  paid: { subject: "Order confirmed", title: "Thank you, your order is confirmed", text: "we've received your payment and we're getting your order ready.", note: "Anything wrong with the address? Reply to this email as soon as you can." },
+  processing: { subject: "Order packed", title: "Your order is packed", text: "your order is packed and ready for shipment. We'll tell you as soon as it's on its way.", note: "Questions about your order? Just reply to this email." },
+  shipped: { subject: "Order shipped", title: "Your order is on its way", text: "your order has been shipped and is on its way to you.", note: "Please keep your phone nearby: the courier may call before delivery." },
+  delivered: { subject: "Order delivered", title: "Your order has been delivered", text: "your order has been delivered. We hope you love it!", note: "Something not right? Reply to this email and we'll help." },
+};
+
+function emailCustomer(o: OrderDoc, stage: Stage) {
+  const c = COPY[stage];
+  return sendEmail(
     o.customer.email,
-    `Order confirmed: ${o.orderNumber}`,
+    `${c.subject}: ${o.orderNumber}`,
     emailPage(
-      "Thank you, your order is confirmed",
-      `<p>Hi ${esc(o.customer.name.split(" ")[0])}, we've received your payment and we're getting your order ready.</p><p style="margin:0">Order <strong>${esc(o.orderNumber)}</strong></p>${orderTable(o)}${emailButton(orderUrl(o), "View my order")}<p style="color:#66736b;font-size:13px">Anything wrong with the address? Reply to this email as soon as you can.</p>`,
+      c.title,
+      `<p>Hi ${esc(o.customer.name.split(" ")[0])}, ${esc(c.text)}</p><p style="margin:0">Order <strong>${esc(o.orderNumber)}</strong></p>${orderTable(o)}${emailButton(orderUrl(o), "View my order")}<p style="color:#66736b;font-size:13px">${esc(c.note)}</p>`,
     ),
-    `Hi ${o.customer.name}, your payment is received and your order is confirmed.\n\n${orderText(o)}\n\nView your order: ${orderUrl(o)}`,
+    `Hi ${o.customer.name}, ${c.text}\n\n${orderText(o)}\n\nView your order: ${orderUrl(o)}\n\n${c.note}`,
+    env("ORDER_ALERT_EMAIL") || env("SMTP_USER"),
   );
+}
 
 const emailShop = (o: OrderDoc) =>
   sendEmail(
@@ -101,9 +138,18 @@ const tidy = (s: string, max = 300) => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t || "-";
 };
 
-/** Businesses may only start a chat with a pre-approved template. Its wording is in backend/.env.example. */
-async function whatsappCustomer(o: OrderDoc) {
-  const values = [o.customer.name.split(" ")[0], o.orderNumber, o.items.map(itemName).join(", "), formatINR(o.total), addressOf(o), orderUrl(o)];
+/**
+ * Businesses may only start a chat with a pre-approved template (wording in backend/.env.example).
+ * Both templates have the photo of the first product as their header.
+ */
+async function whatsappCustomer(o: OrderDoc, stage: Stage) {
+  const first = o.customer.name.split(" ")[0];
+  const items = o.items.map(itemName).join(", ");
+  const [name, values] =
+    stage === "paid"
+      ? [env("WHATSAPP_TEMPLATE") || "order_confirmation", [first, o.orderNumber, items, formatINR(o.total), addressOf(o), orderUrl(o)]]
+      : [env("WHATSAPP_UPDATE_TEMPLATE") || "order_update", [first, o.orderNumber, COPY[stage].text, items, orderUrl(o)]];
+  const photo = photoUrl(o.items.find((i) => i.image)?.image) || `${shopUrl()}/images/collection-clothing.jpg`;
   const res = await fetch(`${env("WHATSAPP_API_URL") || "https://graph.facebook.com/v23.0"}/${env("WHATSAPP_PHONE_ID")}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${env("WHATSAPP_TOKEN")}`, "Content-Type": "application/json" },
@@ -113,9 +159,12 @@ async function whatsappCustomer(o: OrderDoc) {
       to: `91${o.customer.phone}`,
       type: "template",
       template: {
-        name: env("WHATSAPP_TEMPLATE") || "order_confirmation",
+        name,
         language: { code: env("WHATSAPP_TEMPLATE_LANG") || "en" },
-        components: [{ type: "body", parameters: values.map((text) => ({ type: "text", text: tidy(text) })) }],
+        components: [
+          { type: "header", parameters: [{ type: "image", image: { link: photo } }] },
+          { type: "body", parameters: values.map((text) => ({ type: "text", text: tidy(text) })) },
+        ],
       },
     }),
   });
@@ -126,24 +175,25 @@ async function whatsappCustomer(o: OrderDoc) {
 }
 
 // ── Sending ─────────────────────────────────────────────────────────
-/** Sends every confirmation that is set up, and notes the result on the order for the admin. Never throws. */
-export async function sendOrderConfirmations(o: OrderDoc, { shop = true } = {}) {
+/** Sends the customer every message that is set up for this step, and notes the result on the order for the admin. Never throws. */
+export async function sendOrderMessages(o: OrderDoc, stage: Stage, { shop = false } = {}) {
   const attempt = async (what: string, ready: boolean, send: () => Promise<unknown>) => {
     if (!ready) return "off";
     try {
       await send();
       return "sent";
     } catch (e) {
-      console.error(`${what} for order ${o.orderNumber} failed:`, e instanceof Error ? e.message : e);
+      console.error(`${what} (${stage}) for order ${o.orderNumber} failed:`, e instanceof Error ? e.message : e);
       return "failed";
     }
   };
   const [email, whatsapp] = await Promise.all([
-    attempt("Confirmation email", emailReady() && !!o.customer.email, () => emailCustomer(o)),
-    attempt("WhatsApp confirmation", whatsappReady() && !!o.customer.phone, () => whatsappCustomer(o)),
+    attempt("Customer email", emailReady() && !!o.customer.email, () => emailCustomer(o, stage)),
+    attempt("Customer WhatsApp", whatsappReady() && !!o.customer.phone, () => whatsappCustomer(o, stage)),
     shop ? attempt("Shop order email", emailReady(), () => emailShop(o)) : null,
   ]);
-  const confirmation = { email, whatsapp, at: new Date() };
-  await Order.updateOne({ _id: o._id }, { $set: { confirmation } }).catch((e) => console.error("Could not note the confirmation:", e));
-  return confirmation;
+  const result = { email, whatsapp, at: new Date() };
+  const field = stage === "paid" ? "confirmation" : `updates.${stage}`;
+  await Order.updateOne({ _id: o._id }, { $set: { [field]: result } }).catch((e) => console.error("Could not note the message:", e));
+  return result;
 }

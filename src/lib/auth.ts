@@ -18,12 +18,13 @@ export async function createAdminToken(email: string) {
     .sign(secret());
 }
 
-export async function verifyAdminToken(token: string | undefined): Promise<boolean> {
-  if (!token) return false;
+/** When the session was started (ms), or null if the token isn't a valid admin session. */
+export async function adminSessionStart(token: string | undefined): Promise<number | null> {
+  if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret());
-    return payload.role === "admin";
+    return payload.role === "admin" ? (payload.iat ?? 0) * 1000 : null;
   } catch {
-    return false;
+    return null;
   }
 }

@@ -44,8 +44,10 @@ export function buildCatalog(categories: CatalogCategory[]): Catalog {
 }
 
 /** First run: copy the built-in categories into the database so they become editable. */
+let seeded = false;
 async function seedIfEmpty() {
-  if ((await Category.estimatedDocumentCount()) > 0) return;
+  if (seeded) return; // checked once per server start, to save a database trip on every page
+  if ((await Category.estimatedDocumentCount()) > 0) return void (seeded = true);
   await Category.insertMany(defaults().map((c, i) => ({ name: c.name, group: c.collection, image: c.image, sort: i, active: true })), { ordered: false }).catch(() => {});
 }
 
