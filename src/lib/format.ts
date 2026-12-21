@@ -6,8 +6,9 @@ export const formatINR = (n: number) => inr.format(n);
 
 export const shippingFor = (subtotal: number) => (subtotal === 0 || subtotal >= FREE_SHIPPING_ABOVE ? 0 : SHIPPING_FEE);
 
+/** Always Indian time: the servers' own clocks run on UTC, 5½ hours behind. */
 export const formatDate = (d: Date | string) =>
-  new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
 export const slugify = (s: string) =>
   s

@@ -5,8 +5,8 @@ import { Product } from "./models/Product";
 import { sendOrderMessages, sendShopAlert } from "./notify";
 
 export function makeOrderNumber() {
-  const d = new Date();
-  const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  const d = new Date(Date.now() + 5.5 * 3600e3); // India's date, read below as UTC
+  const ymd = `${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, "0")}${String(d.getUTCDate()).padStart(2, "0")}`;
   return `SS-${ymd}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 }
 
