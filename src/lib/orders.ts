@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { recordCouponUse } from "./coupons";
 import { Order } from "./models/Order";
 import { Product } from "./models/Product";
-import { sendOrderMessages } from "./notify";
+import { sendOrderMessages, sendShopAlert } from "./notify";
 
 export function makeOrderNumber() {
   const d = new Date();
@@ -27,7 +27,8 @@ export async function markPaid(razorpayOrderId: string, paymentId: string, signa
     await adjustStock(order.items, -1);
     await recordCouponUse(order.couponCode);
     // In the background: the shopper shouldn't wait for emails. Runs once, as only the first call gets here.
-    void sendOrderMessages(order, "paid", { shop: true });
+    void sendOrderMessages(order, "paid");
+    void sendShopAlert(order);
     return order;
   }
   // Already paid, or cancelled while the buyer was paying: still note the payment so it can be refunded.

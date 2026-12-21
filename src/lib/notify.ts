@@ -234,22 +234,29 @@ async function whatsappCustomer(o: OrderDoc, stage: Stage) {
 }
 
 // ── Sending ─────────────────────────────────────────────────────────
+async function attempt(o: OrderDoc, what: string, ready: boolean, send: () => Promise<unknown>) {
+  if (!ready) return "off";
+  try {
+    await send();
+    return "sent";
+  } catch (e) {
+    console.error(`${what} for order ${o.orderNumber} failed:`, e instanceof Error ? e.message : e);
+    return "failed";
+  }
+}
+
+/** Emails the shop about a new order, and notes the result on the order for the admin. Never throws. */
+export async function sendShopAlert(o: OrderDoc) {
+  const alert = { email: await attempt(o, "Shop order email", emailReady(), () => emailShop(o)), to: alertAddress(), at: new Date() };
+  await Order.updateOne({ _id: o._id }, { $set: { alert } }).catch((e) => console.error("Could not note the shop alert:", e));
+  return alert;
+}
+
 /** Sends the customer every message that is set up for this step, and notes the result on the order for the admin. Never throws. */
-export async function sendOrderMessages(o: OrderDoc, stage: Stage, { shop = false } = {}) {
-  const attempt = async (what: string, ready: boolean, send: () => Promise<unknown>) => {
-    if (!ready) return "off";
-    try {
-      await send();
-      return "sent";
-    } catch (e) {
-      console.error(`${what} (${stage}) for order ${o.orderNumber} failed:`, e instanceof Error ? e.message : e);
-      return "failed";
-    }
-  };
+export async function sendOrderMessages(o: OrderDoc, stage: Stage) {
   const [email, whatsapp] = await Promise.all([
-    attempt("Customer email", emailReady() && !!o.customer.email, () => emailCustomer(o, stage)),
-    attempt("Customer WhatsApp", whatsappReady() && !!o.customer.phone, () => whatsappCustomer(o, stage)),
-    shop ? attempt("Shop order email", emailReady(), () => emailShop(o)) : null,
+    attempt(o, `Customer email (${stage})`, emailReady() && !!o.customer.email, () => emailCustomer(o, stage)),
+    attempt(o, `Customer WhatsApp (${stage})`, whatsappReady() && !!o.customer.phone, () => whatsappCustomer(o, stage)),
   ]);
   const result = { email, whatsapp, at: new Date() };
   const field = stage === "paid" ? "confirmation" : `updates.${stage}`;

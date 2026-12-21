@@ -8,6 +8,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const k = new URL(req.url).searchParams.get("k");
   if (!isValidObjectId(id) || !k) return Response.json({ error: "Not found" }, { status: 404 });
   await connectDB();
-  const order = await Order.findOne({ _id: id, accessKey: k }).select("-accessKey -payment -customerId -updates").lean();
+  const order = await Order.findOne({ _id: id, accessKey: k }).select("-accessKey -payment -customerId -updates -alert").lean();
   return order ? Response.json({ order }) : Response.json({ error: "Not found" }, { status: 404 });
 }
