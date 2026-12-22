@@ -12,6 +12,8 @@ import * as accountMe from "./api/account/me/route";
 import * as accountOrders from "./api/account/orders/route";
 import * as accountRegister from "./api/account/register/route";
 import * as accountReset from "./api/account/reset/route";
+import * as adminBlog from "./api/admin/blog/route";
+import * as adminBlogPost from "./api/admin/blog/[id]/route";
 import * as adminCategories from "./api/admin/categories/route";
 import * as adminCategoryNames from "./api/admin/category-names/route";
 import * as adminCoupon from "./api/admin/coupons/[id]/route";
@@ -36,6 +38,8 @@ import * as adminReset from "./api/admin/reset/route";
 import * as adminSales from "./api/admin/sales/route";
 import * as adminSettings from "./api/admin/settings/route";
 import * as adminStats from "./api/admin/stats/route";
+import * as blog from "./api/blog/route";
+import * as blogPost from "./api/blog/[slug]/route";
 import * as checkout from "./api/checkout/route";
 import * as checkoutVerify from "./api/checkout/verify/route";
 import * as couponCheck from "./api/coupons/check/route";
@@ -58,6 +62,8 @@ const ROUTES: [string, Record<string, unknown>][] = [
   ["/api/orders/track", orderTrack],
   ["/api/orders/:id", order],
   ["/api/media/:id", media],
+  ["/api/blog", blog],
+  ["/api/blog/:slug", blogPost],
   ["/api/coupons/check", couponCheck],
   ["/api/checkout", checkout],
   ["/api/checkout/verify", checkoutVerify],
@@ -91,6 +97,8 @@ const ROUTES: [string, Record<string, unknown>][] = [
   ["/api/admin/customers/view", adminCustomerView],
   ["/api/admin/coupons", adminCoupons],
   ["/api/admin/coupons/:id", adminCoupon],
+  ["/api/admin/blog", adminBlog],
+  ["/api/admin/blog/:id", adminBlogPost],
   ["/api/admin/settings", adminSettings],
   ["/api/admin/link-options", adminLinkOptions],
   ["/api/admin/media", adminMedia],
